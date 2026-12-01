@@ -84,7 +84,7 @@ if [[ -z "${TARGET_VPC}" || -z "${TARGET_SUBNET}" || -z "${TARGET_AZ}" ]]; then
   RTS_JSON="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 describe-route-tables --filters "Name=vpc-id,Values=${TARGET_VPC}")"
   OFFER_JSON="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 describe-instance-type-offerings --location-type availability-zone --filters "Name=instance-type,Values=g4dn.xlarge")"
 
-  readarray -t NET_PICK < <(python3 - "${TARGET_AZ}" "${TARGET_SUBNET}" "${SUBNETS_JSON}" "${RTS_JSON}" "${OFFER_JSON}" <<'PY'
+  readarray -t NET_CANDIDATES < <(python3 - "${TARGET_AZ}" "${TARGET_SUBNET}" "${SUBNETS_JSON}" "${RTS_JSON}" "${OFFER_JSON}" <<'PY'
 import json, sys
 req_az, req_sub, subs_s, rts_s, off_s = sys.argv[1:]
 subs = json.loads(subs_s).get("Subnets", [])
@@ -102,6 +102,7 @@ for rt in rts:
         if assoc.get("SubnetId"):
             sub_to_igw[assoc["SubnetId"]] = has_igw
 
+found = []
 for s in sorted(subs, key=lambda x: x["AvailabilityZone"]):
     sid = s["SubnetId"]
     az = s["AvailabilityZone"]
@@ -113,14 +114,17 @@ for s in sorted(subs, key=lambda x: x["AvailabilityZone"]):
         continue
     has_igw = sub_to_igw.get(sid, main_igw)
     if has_igw and s.get("MapPublicIpOnLaunch", False):
-        print(sid)
-        print(az)
-        sys.exit(0)
-raise SystemExit("No public subnet with IGW route, MapPublicIpOnLaunch=true, and g4dn.xlarge offering found.")
+        found.append(f"{sid} {az}")
+if not found:
+    raise SystemExit("No public subnet with IGW route, MapPublicIpOnLaunch=true, and g4dn.xlarge offering found.")
+for item in found:
+    print(item)
 PY
 )
-  TARGET_SUBNET="${NET_PICK[0]}"
-  TARGET_AZ="${NET_PICK[1]}"
+  TARGET_SUBNET="${NET_CANDIDATES[0]%% *}"
+  TARGET_AZ="${NET_CANDIDATES[0]##* }"
+else
+  NET_CANDIDATES=("${TARGET_SUBNET} ${TARGET_AZ}")
 fi
 
 info "Target network: vpc=${TARGET_VPC} subnet=${TARGET_SUBNET} az=${TARGET_AZ}"
@@ -240,25 +244,31 @@ case "${ACTION}" in
     [[ -n "${INSTANCE_ID}" ]] || die "Timed out waiting for Spot request ${SPOT_REQ_ID} fulfilment."
     ;;
   launch_new)
-    # Confirm g4dn.xlarge offering in selected AZ
-    OFFER_CHECK="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 describe-instance-type-offerings \
-      --location-type availability-zone \
-      --filters "Name=instance-type,Values=g4dn.xlarge" "Name=location,Values=${TARGET_AZ}")"
-    python3 -c 'import json,sys; o=json.loads(sys.stdin.read()).get("InstanceTypeOfferings",[]); sys.exit(0 if o else 1)' <<< "${OFFER_CHECK}" \
-      || die "g4dn.xlarge is not offered in ${TARGET_AZ}."
-
     AMI_ID="$(python3 -c 'import json,sys; from helpers.lockfile import load_lockfile; print(load_lockfile(sys.argv[1])["aws"]["ami_id"])' "${LOCK_FILE}")"
     IMG_DESC="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 describe-images --image-ids "${AMI_ID}")" \
       || die "Locked AMI ${AMI_ID} is unavailable in ${REGION}; run 'gaming versions refresh'."
     ROOT_DEV="$(python3 -c 'import json,sys; imgs=json.loads(sys.stdin.read()).get("Images",[]); assert imgs; print(imgs[0].get("RootDeviceName","/dev/sda1"))' <<< "${IMG_DESC}")"
-
     UD_B64="$(python3 -m helpers.userdata render "${CONFIG_FILE}" | base64 -w0)"
-    PENDING_JSON="$(python3 -m helpers.state set-pending run_instances)"
-    OP_ID="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["operation_id"])' <<< "${PENDING_JSON}")"
-    CLIENT_TOKEN="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["client_token"])' <<< "${PENDING_JSON}")"
 
-    RUN_PAYLOAD_FILE="$(mktemp)"
-    python3 - "${CONFIG_FILE}" "${AMI_ID}" "${TARGET_SUBNET}" "${SG_ID}" "${PROF_ARN}" "${UD_B64}" "${PROJECT_ID}" "${OP_ID}" "${CLIENT_TOKEN}" "${ROOT_DEV}" > "${RUN_PAYLOAD_FILE}" <<'PY'
+    RUN_OUT=""
+    for candidate in "${NET_CANDIDATES[@]}"; do
+      CAND_SUB="${candidate%% *}"
+      CAND_AZ="${candidate##* }"
+
+      OFFER_CHECK="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 describe-instance-type-offerings \
+        --location-type availability-zone \
+        --filters "Name=instance-type,Values=g4dn.xlarge" "Name=location,Values=${CAND_AZ}")"
+      if ! python3 -c 'import json,sys; o=json.loads(sys.stdin.read()).get("InstanceTypeOfferings",[]); sys.exit(0 if o else 1)' <<< "${OFFER_CHECK}"; then
+        warn "g4dn.xlarge not offered in ${CAND_AZ}; skipping."
+        continue
+      fi
+
+      PENDING_JSON="$(python3 -m helpers.state set-pending run_instances)"
+      OP_ID="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["operation_id"])' <<< "${PENDING_JSON}")"
+      CLIENT_TOKEN="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["client_token"])' <<< "${PENDING_JSON}")"
+
+      RUN_PAYLOAD_FILE="$(mktemp)"
+      python3 - "${CONFIG_FILE}" "${AMI_ID}" "${CAND_SUB}" "${SG_ID}" "${PROF_ARN}" "${UD_B64}" "${PROJECT_ID}" "${OP_ID}" "${CLIENT_TOKEN}" "${ROOT_DEV}" > "${RUN_PAYLOAD_FILE}" <<'PY'
 import json, sys
 from helpers.aws_json import build_run_instances_payload
 from helpers.config import load_config
@@ -271,9 +281,25 @@ print(json.dumps(build_run_instances_payload(
 )))
 PY
 
-    info "Launching persistent Spot g4dn.xlarge instance (AMI=${AMI_ID}, AZ=${TARGET_AZ}, ClientToken=${CLIENT_TOKEN})..."
-    RUN_OUT="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 run-instances --cli-input-json "file://${RUN_PAYLOAD_FILE}")"
-    rm -f "${RUN_PAYLOAD_FILE}"
+      info "Launching persistent Spot g4dn.xlarge instance (AMI=${AMI_ID}, AZ=${CAND_AZ}, ClientToken=${CLIENT_TOKEN})..."
+      ERR_FILE="$(mktemp)"
+      if RUN_OUT="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 run-instances --cli-input-json "file://${RUN_PAYLOAD_FILE}" 2>"${ERR_FILE}")"; then
+        rm -f "${RUN_PAYLOAD_FILE}" "${ERR_FILE}"
+        TARGET_SUBNET="${CAND_SUB}"
+        TARGET_AZ="${CAND_AZ}"
+        break
+      fi
+      ERR_MSG="$(cat "${ERR_FILE}")"
+      rm -f "${RUN_PAYLOAD_FILE}" "${ERR_FILE}"
+      if [[ "${ERR_MSG}" == *"InsufficientInstanceCapacity"* ]]; then
+        warn "Insufficient g4dn.xlarge Spot capacity in ${CAND_AZ}; trying next AZ if available..."
+        RUN_OUT=""
+        continue
+      fi
+      die "RunInstances failed in ${CAND_AZ}: ${ERR_MSG}"
+    done
+
+    [[ -n "${RUN_OUT}" ]] || die "No Spot g4dn.xlarge capacity available in any candidate AZ (${NET_CANDIDATES[*]})."
     INSTANCE_ID="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["Instances"][0]["InstanceId"])' <<< "${RUN_OUT}")"
     SPOT_REQ_ID="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["Instances"][0].get("SpotInstanceRequestId",""))' <<< "${RUN_OUT}")"
     [[ -n "${SPOT_REQ_ID}" ]] || die "RunInstances did not return SpotInstanceRequestId."
@@ -298,7 +324,7 @@ done
 # Verify instance metadata, security group list, public IPv4, root volume ID
 readarray -t INST_META < <(python3 - "${DESC_INST}" <<'PY'
 import json, sys
-inst = json.loads(sys.stdin.read())["Reservations"][0]["Instances"][0]
+inst = json.loads(sys.argv[1])["Reservations"][0]["Instances"][0]
 print(inst.get("PublicIpAddress", ""))
 print(inst.get("SpotInstanceRequestId", ""))
 bdms = inst.get("BlockDeviceMappings", [])

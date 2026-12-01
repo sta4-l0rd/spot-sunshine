@@ -68,13 +68,18 @@ case "${SUBCMD}" in
       "${NVIDIA_PKG}" "${NVIDIA_VER}" "${NVIDIA_ORIGIN}" "${SUNSHINE_VER}" "${SUNSHINE_URL}" "${SUNSHINE_SHA}" \
       "${BUNDLE_URL}" "${BUNDLE_SHA}" "${GIT_COMMIT}" "${AUTO_YES}" <<'PY'
 import pathlib, sys
-from helpers.lockfile import build_lock_record, diff_locks, load_lockfile, write_lockfile
+from helpers.lockfile import LockfileError, build_lock_record, diff_locks, load_lockfile, write_lockfile
 
 (lock_file, region, os_rel, ssm_param, ami_id, ami_owner,
  nv_pkg, nv_ver, nv_org, sun_ver, sun_url, sun_sha,
  b_url, b_sha, git_rev, auto_yes) = sys.argv[1:]
 
-old = load_lockfile(lock_file) if pathlib.Path(lock_file).is_file() else None
+old = None
+if pathlib.Path(lock_file).is_file() and pathlib.Path(lock_file).stat().st_size > 0:
+    try:
+        old = load_lockfile(lock_file)
+    except LockfileError:
+        old = None
 new = build_lock_record(
     region=region,
     os_release=os_rel,

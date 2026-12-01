@@ -182,6 +182,8 @@ def classify_destroy_plan(
     if req and inst:
         if req_state == "active" and inst_state in ("running", "pending", "stopping"):
             steps = ["cancel_spot_request", "terminate_instance", "wait_terminated"]
+        elif req_state == "active" and inst_state == "shutting-down":
+            steps = ["cancel_spot_request", "wait_terminated"]
         elif req_state == "disabled" and inst_state == "stopped":
             # Cancelling a disabled persistent Spot request causes EC2 to auto-terminate the stopped instance.
             steps = ["cancel_spot_request", "wait_terminated"]

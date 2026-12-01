@@ -72,7 +72,7 @@ fi
 VOL_CHECK="$(aws_ec2 "${REGION}" "${PROFILE}" ec2 describe-volumes --volume-ids "${VOL_ID}")"
 python3 - "${VOL_CHECK}" "${INST_ID}" <<'PY'
 import json, sys
-v = json.loads(sys.stdin.read())["Volumes"][0]
+v = json.loads(sys.argv[1])["Volumes"][0]
 atts = v.get("Attachments", [])
 if not any(a.get("InstanceId") == sys.argv[2] for a in atts):
     raise SystemExit("ERROR: Root EBS volume is not attached to the stopped instance!")
