@@ -1,0 +1,34 @@
+# Runtime state, OpenTofu local state, and credentials MUST stay outside the repo,
+# and are also ignored here as defense-in-depth.
+*.tfstate
+*.tfstate.*
+.terraform/
+.tofu/
+*.tfplan
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+
+config.toml
+versions.lock.toml
+wg*.conf
+!wireguard/*.conf
+*.key
+*.pem
+*.pub
+*duckdns-token*
+state.json
+*.lock
+*.log
+*.tmp
+.env
+.env.*
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+

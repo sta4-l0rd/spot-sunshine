@@ -1,0 +1,54 @@
+#cloud-config
+# Minimal EC2 bootstrap (<16 KiB raw). Contains NO secrets or private keys.
+package_update: false
+package_upgrade: false
+
+users:
+  - default
+  - name: gaming
+    gecos: Cloud Gaming User
+    shell: /bin/bash
+    groups: [audio, video, render, input]
+    lock_passwd: true
+
+write_files:
+  - path: /etc/cloud-gaming/bootstrap.json
+    permissions: "0600"
+    owner: root:root
+    content: |
+      ${BOOTSTRAP_JSON}
+
+runcmd:
+  - |
+    set -euo pipefail
+    mkdir -p /etc/cloud-gaming /var/lib/cloud-gaming/provisioning/phases /var/lib/cloud-gaming/provisioning/attempts /var/log/cloud-gaming /opt/cloud-gaming
+    chmod 0700 /etc/cloud-gaming /var/lib/cloud-gaming
+    exec >> /var/log/cloud-gaming/cloud-init-bootstrap.log 2>&1
+    echo "[$(date -Is)] Starting minimal cloud-init bootstrap (OS ${OS_RELEASE})"
+
+    # Ensure IMDSv2 helper works locally
+    TOKEN="$(curl -fsS -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)"
+    if [ -n "$TOKEN" ]; then
+      echo "[$(date -Is)] IMDSv2 verified"
+    fi
+
+    # Verify or install SSM Agent using supported Ubuntu Snap path; never install snap+deb side by side.
+    if dpkg -s amazon-ssm-agent >/dev/null 2>&1; then
+      systemctl enable --now amazon-ssm-agent
+    elif snap list amazon-ssm-agent >/dev/null 2>&1; then
+      snap start --enable amazon-ssm-agent || true
+    else
+      snap install amazon-ssm-agent --classic
+      snap start --enable amazon-ssm-agent
+    fi
+
+    # Fetch and SHA-256 verify immutable provisioning bundle before extraction/execution.
+    BUNDLE_TGZ="/tmp/cloud-gaming-bundle.tar.gz"
+    curl -fsSL --retry 3 --retry-delay 3 "${BUNDLE_URL}" -o "$BUNDLE_TGZ"
+    echo "${BUNDLE_SHA256}  ${BUNDLE_TGZ}" | sha256sum -c -
+    tar -xzf "$BUNDLE_TGZ" -C /opt/cloud-gaming
+    rm -f "$BUNDLE_TGZ"
+
+    /opt/cloud-gaming/cloud-init/scripts/bootstrap-base.sh
+    echo "[$(date -Is)] Cloud-init bootstrap finished; systemd provisioner will continue."
+

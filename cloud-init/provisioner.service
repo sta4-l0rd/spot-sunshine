@@ -1,0 +1,15 @@
+[Unit]
+Description=Cloud Gaming Reboot-Safe Staged Provisioner
+After=cloud-final.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/cloud-gaming/cloud-init/scripts/provision-phases.sh
+StandardOutput=append:/var/log/cloud-gaming/provisioner.log
+StandardError=append:/var/log/cloud-gaming/provisioner.log
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target
+

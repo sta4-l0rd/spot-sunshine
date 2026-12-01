@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve symlink if installed into ~/.local/bin/gaming
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "${SOURCE}" ]]; do
+  DIR="$(cd -P "$(dirname "${SOURCE}")" && pwd)"
+  SOURCE="$(readlink "${SOURCE}")"
+  [[ "${SOURCE}" != /* ]] && SOURCE="${DIR}/${SOURCE}"
+done
+CLOUD_GAMING_ROOT="$(cd -P "$(dirname "${SOURCE}")" && pwd)"
+export CLOUD_GAMING_ROOT
+export PYTHONPATH="${CLOUD_GAMING_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
+
+usage() {
+  cat <<'EOF'
+Usage: gaming <command> [options]
+
+Lifecycle commands:
+  setup                       Local preflight, version lock init, and client WireGuard keys (no AWS mutations)
+  start [--dry-run] [--yes]   Provision supporting infra (with PROVISION confirm) & start/resume gaming host
+  pause [--yes]               Stop EC2 Spot instance while retaining root EBS & Spot request
+  status                      Show live AWS, DNS, WireGuard, and guest status
+  destroy [--yes] [--retain-backups | --delete-backups]
+                              Cancel Spot request, terminate EC2, delete root EBS & SG/IAM
+
+VPN commands:
+  vpn up                      Resolve DuckDNS A record and connect wg0
+  vpn down                    Disconnect project wg0 interface
+  vpn refresh                 Resolve DuckDNS and update active wg0 peer endpoint
+  vpn status                  Show wg0 status, handshake, and DNS state (never prints private key)
+  vpn config                  Show client config path and Moonlight pairing guide
+
+Operations & diagnostics:
+  doctor [--local|--aws|--remote|--client]
+  logs
+  backup create | list
+  versions show | refresh
+EOF
+}
+
+if [[ $# -lt 1 ]]; then
+  usage
+  exit 2
+fi
+
+CMD="$1"
+shift
+
+case "${CMD}" in
+  setup)    exec "${CLOUD_GAMING_ROOT}/scripts/setup.sh" "$@" ;;
+  start)    exec "${CLOUD_GAMING_ROOT}/scripts/start.sh" "$@" ;;
+  pause)    exec "${CLOUD_GAMING_ROOT}/scripts/pause.sh" "$@" ;;
+  status)   exec "${CLOUD_GAMING_ROOT}/scripts/status.sh" "$@" ;;
+  destroy)  exec "${CLOUD_GAMING_ROOT}/scripts/destroy.sh" "$@" ;;
+  vpn)      exec "${CLOUD_GAMING_ROOT}/scripts/vpn.sh" "$@" ;;
+  doctor)   exec "${CLOUD_GAMING_ROOT}/scripts/doctor.sh" "$@" ;;
+  logs)     exec "${CLOUD_GAMING_ROOT}/scripts/logs.sh" "$@" ;;
+  backup)   exec "${CLOUD_GAMING_ROOT}/scripts/backup.sh" "$@" ;;
+  versions) exec "${CLOUD_GAMING_ROOT}/scripts/versions.sh" "$@" ;;
+  -h|--help|help) usage; exit 0 ;;
+  *)
+    echo "Unknown command: ${CMD}" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
+

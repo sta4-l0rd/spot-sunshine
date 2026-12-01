@@ -1,0 +1,38 @@
+# ILLUSTRATIVE EXAMPLE ONLY — DO NOT COMMIT ACTUAL LOCKFILES.
+# The active deployment lockfile lives outside the Git repo at:
+#   ~/.local/share/cloud-gaming/versions.lock.toml
+schema_version = 1
+created_at = "2026-12-01T00:00:00Z"
+
+[aws]
+region = "us-east-1"
+os_release = "24.04"
+architecture = "amd64"
+ssm_parameter = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
+ami_id = "ami-00000000000000000"
+ami_owner_id = "099720109477"
+
+[packages]
+nvidia_driver_name = "nvidia-driver-550"
+nvidia_driver_version = "550.120-0ubuntu0.24.04.1"
+nvidia_repo_origin = "Ubuntu noble-updates/restricted"
+sunshine_version = "v2025.628.4510"
+sunshine_url = "https://github.com/LizardByte/Sunshine/releases/download/v2025.628.4510/sunshine-ubuntu-24.04-amd64.deb"
+sunshine_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+ubuntu_archive_snapshot = "20261201T000000Z"
+
+[packages.critical_packages]
+linux-image-aws = "6.8.0-1018.20"
+xserver-xorg-core = "2:21.1.12-1ubuntu1.1"
+xfce4-session = "4.18.3-1build2"
+lightdm = "1.30.0-0ubuntu14"
+wireguard-tools = "1.0.20210914-1ubuntu4"
+nftables = "1.0.9-1build1"
+pipewire = "1.0.5-1ubuntu1"
+
+[provisioning]
+bundle_version = "0.1.0"
+bundle_url = "https://github.com/example/cloud-gaming/releases/download/v0.1.0/cloud-gaming-bundle-0.1.0.tar.gz"
+bundle_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+git_commit = "0000000000000000000000000000000000000000"
+

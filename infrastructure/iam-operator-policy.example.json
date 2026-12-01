@@ -1,0 +1,217 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EC2ReadOnlyDiscoveryWildcardRequiredByAWS",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeAvailabilityZones",
+        "ec2:DescribeImages",
+        "ec2:DescribeInstanceStatus",
+        "ec2:DescribeInstanceTypeOfferings",
+        "ec2:DescribeInstances",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DescribeRouteTables",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeSnapshots",
+        "ec2:DescribeSpotInstanceRequests",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeTags",
+        "ec2:DescribeVolumes",
+        "ec2:DescribeVpcs",
+        "ec2:GetConsoleOutput",
+        "ssm:GetParameter"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "EC2RunInstancesOnTargetRegion",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:<REGION>::image/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:network-interface/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:security-group/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:subnet/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:volume/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:spot-instances-request/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "<REGION>"
+        }
+      }
+    },
+    {
+      "Sid": "EC2TagAtLaunch",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:volume/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:spot-instances-request/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": "RunInstances",
+          "aws:RequestTag/Project": "cloud-gaming",
+          "aws:RequestTag/ProjectId": "<PROJECT_UUID>"
+        }
+      }
+    },
+    {
+      "Sid": "EC2ProjectLifecycleScopedByProjectIdTag",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:StartInstances",
+        "ec2:StopInstances",
+        "ec2:TerminateInstances",
+        "ec2:DeleteVolume"
+      ],
+      "Resource": [
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ec2:ResourceTag/ProjectId": "<PROJECT_UUID>"
+        }
+      }
+    },
+    {
+      "Sid": "EC2SpotRequestCancelScopedByProjectIdTag",
+      "Effect": "Allow",
+      "Action": "ec2:CancelSpotInstanceRequests",
+      "Resource": "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:spot-instances-request/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:ResourceTag/ProjectId": "<PROJECT_UUID>"
+        }
+      }
+    },
+    {
+      "Sid": "EC2ManualSnapshotsScopedByProjectIdTag",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSnapshot",
+      "Resource": [
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:volume/*",
+        "arn:aws:ec2:<REGION>::snapshot/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "<REGION>"
+        }
+      }
+    },
+    {
+      "Sid": "EC2TagAndDeleteProjectSnapshots",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags",
+        "ec2:DeleteSnapshot"
+      ],
+      "Resource": "arn:aws:ec2:<REGION>::snapshot/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:ResourceTag/ProjectId": "<PROJECT_UUID>"
+        }
+      }
+    },
+    {
+      "Sid": "OpenTofuDedicatedSecurityGroupLifecycle",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateSecurityGroup",
+        "ec2:DeleteSecurityGroup",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupEgress",
+        "ec2:ModifySecurityGroupRules"
+      ],
+      "Resource": [
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:vpc/<VPC_ID>",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:security-group/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:security-group-rule/*"
+      ]
+    },
+    {
+      "Sid": "OpenTofuTagSupportingResources",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags",
+        "ec2:DeleteTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:security-group/*",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:security-group-rule/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/ProjectId": "<PROJECT_UUID>"
+        }
+      }
+    },
+    {
+      "Sid": "OpenTofuProjectIAMRoleAndProfile",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:GetRole",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListInstanceProfilesForRole",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:CreateInstanceProfile",
+        "iam:DeleteInstanceProfile",
+        "iam:GetInstanceProfile",
+        "iam:TagInstanceProfile",
+        "iam:UntagInstanceProfile",
+        "iam:AddRoleToInstanceProfile",
+        "iam:RemoveRoleFromInstanceProfile"
+      ],
+      "Resource": [
+        "arn:aws:iam::<ACCOUNT_ID>:role/cloud-gaming-ssm-*",
+        "arn:aws:iam::<ACCOUNT_ID>:instance-profile/cloud-gaming-ssm-*"
+      ]
+    },
+    {
+      "Sid": "PassOnlyProjectSSMRoleToEC2",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/cloud-gaming-ssm-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ec2.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "SSMRunCommandOnProjectInstances",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ssm:<REGION>::document/AWS-RunShellScript",
+        "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/*"
+      ]
+    },
+    {
+      "Sid": "SSMReadCommandResults",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetCommandInvocation",
+        "ssm:ListCommandInvocations",
+        "ssm:ListCommands",
+        "ssm:DescribeInstanceInformation"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+

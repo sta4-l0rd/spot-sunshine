@@ -1,0 +1,10 @@
+[project]
+name = "cloud-gaming"
+version = "0.1.0"
+description = "Reproducible ephemeral AWS EC2 Spot cloud gaming automation"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.unittest]
+start_directory = "tests/unit"
+

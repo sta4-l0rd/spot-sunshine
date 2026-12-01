@@ -1,0 +1,103 @@
+# Copy to ~/.config/gaming/config.toml (or ./config.toml) and replace placeholders.
+# Schema version is strictly validated; unknown security-sensitive keys are rejected.
+schema_version = 1
+
+[aws]
+region = "<required-region>"
+profile = "default"
+availability_zone = "<required-or-auto-selected-on-first-create>"
+vpc_id = ""
+subnet_id = ""
+
+[instance]
+type = "g4dn.xlarge"
+market = "spot"
+spot_request_type = "persistent"
+interruption_behavior = "stop"
+os_release = "24.04"
+ami_parameter = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
+ami_lock_policy = "locked"
+
+[storage]
+size_gib = 150
+type = "gp3"
+encrypted = true
+volume_type_baseline_iops = 3000
+volume_type_baseline_throughput = 125
+delete_on_termination = false
+
+[desktop]
+environment = "xfce"
+display_server = "xorg"
+resolution = "1920x1080"
+auto_login = true
+
+[gaming]
+steam_enabled = true
+sunshine_enabled = true
+
+[sunshine]
+bind_address = "10.20.0.1"
+upnp = false
+ipv4_only = true
+web_ui_port = 47990
+https_port = 47984
+http_port = 47989
+rtsp_port = 48010
+video_udp_port = 47998
+control_udp_port = 47999
+audio_udp_port = 48000
+microphone_enabled = false
+
+[wireguard]
+enabled = true
+interface = "wg0"
+port = 51820
+subnet = "10.20.0.0/24"
+server_address = "10.20.0.1/24"
+client_address = "10.20.0.2/32"
+client_allowed_ips = "10.20.0.1/32"
+persistent_keepalive = 25
+mtu = 1420
+
+[duckdns]
+enabled = true
+hostname = "<subdomain>.duckdns.org"
+dedicated_hostname_confirmed = false
+token_file = "~/.config/gaming/duckdns-token"
+clear_on_pause = true
+clear_on_destroy = true
+dns_wait_seconds = 90
+
+[ssh]
+enabled = false
+public_key_file = "~/.ssh/id_ed25519.pub"
+listen_address = "10.20.0.1"
+
+[backup]
+manual_snapshots_enabled = true
+retain_on_destroy = false
+
+[provisioning]
+bundle_url = "<immutable-https-release-asset-url>"
+bundle_sha256 = "<sha256-hex-digest>"
+phase_timeout_seconds = 3600
+max_phase_retries = 3
+
+[network]
+public_ingress_protocol = "udp"
+public_ingress_port = 51820
+wireguard_source_ipv4 = "0.0.0.0/0"
+ssh_vpn_only = true
+sunshine_vpn_only = true
+assign_public_ipv4 = true
+assign_ipv6 = false
+
+[cli]
+auto_connect_vpn = false
+operation_timeout_seconds = 900
+
+[versions]
+lock_file = "~/.local/share/cloud-gaming/versions.lock.toml"
+allow_unlocked_deploy = false
+
